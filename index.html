@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+    <style>
+      body{font-family:sans-serif;margin:20px;}
+      .section{margin-bottom:30px;padding:15px;border:1px solid #ddd;border-radius:5px;}
+      .form-group{margin-bottom:10px;}
+      label{display:block;margin-bottom:5px;font-weight:bold;}
+      input,select{padding:5px;margin-right:10px;border:1px solid #ccc;border-radius:3px;}
+      button{padding:8px 15px;margin:5px;background:#007bff;color:white;border:none;border-radius:3px;cursor:pointer;}
+      button:hover{background:#0056b3;}
+      .refresh-btn{background:#28a745;}
+      .refresh-btn:hover{background:#1e7e34;}
+      table{border-collapse:collapse;width:100%;margin-top:15px;}
+      th,td{border:1px solid #ccc;padding:8px;text-align:left;}
+      th{background:#eee;}
+      .status-success{color:green;}
+      .status-error{color:red;}
+      #result{margin-top:15px;padding:10px;border-radius:3px;display:none;}
+      .result-success{background:#d4edda;color:#155724;border:1px solid #c3e6cb;}
+      .result-error{background:#f8d7da;color:#721c24;border:1px solid #f5c6cb;}
+    </style>
+  </head>
+  <body>
+    <h1>Sistema CRUD - Gerenciamento de Palavras</h1>
+    
+    <div class="section">
+      <h2>Operações CRUD</h2>
+      <div class="form-group">
+        <label>User ID:</label>
+        <input type="text" id="userId" placeholder="Digite o User ID">
+      </div>
+      <div class="form-group">
+        <label>Email (opcional - será detectado automaticamente):</label>
+        <input type="email" id="email" placeholder="Email será capturado automaticamente">
+      </div>
+      <div class="form-group">
+        <label>Palavra:</label>
+        <input type="text" id="word" placeholder="Digite a palavra">
+      </div>
+      <div class="form-group">
+        <label>Status (para Update):</label>
+        <select id="status">
+          <option value="">Selecione...</option>
+          <option value="Criado">Criado</option>
+          <option value="Em Progresso">Em Progresso</option>
+          <option value="Concluído">Concluído</option>
+          <option value="Cancelado">Cancelado</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Log (para Update):</label>
+        <input type="text" id="log" placeholder="Digite o log">
+      </div>
+      
+      <button onclick="crud('create')">Create</button>
+      <button onclick="crud('read')">Read</button>
+      <button onclick="crud('update')">Update</button>
+      <button onclick="crud('delete')">Delete</button>
+      
+      <div id="result"></div>
+    </div>
+    
+    <div class="section">
+      <h2>Dados do Usuário</h2>
+      <button class="refresh-btn" onclick="loadUserData()">Carregar Dados</button>
+      <button class="refresh-btn" onclick="loadAllPermissions()">Carregar Todas Permissões</button>
+      <table id="dataTable" style="display:none;">
+        <thead>
+          <tr><th>Palavra</th><th>Data</th><th>Status</th><th>Logs</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <div id="permissionsInfo" style="display:none; margin-top:15px; padding:10px; background:#f8f9fa; border-radius:5px;">
+        <h3>Informações de Permissões</h3>
+        <div id="permissionsContent"></div>
+      </div>
+    </div>
+    
+    <div class="section">
+      <h2>Logs do Sistema</h2>
+      <button class="refresh-btn" onclick="loadLogs()">Atualizar Logs</button>
+      <table id="logTable" style="display:none;">
+        <thead>
+          <tr><th>Timestamp</th><th>Função</th><th>Status</th><th>Mensagem</th><th>Extra</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <script>
+      function crud(action){
+        const payload = {
+          userId: document.getElementById('userId').value,
+          email: document.getElementById('email').value,
+          word: document.getElementById('word').value,
+          status: document.getElementById('status').value,
+          log: document.getElementById('log').value
+        function showUserInfo(userInfo) {
+        console.log('Informações do usuário:', userInfo);
+        if(userInfo.email) {
+          document.getElementById('email').value = userInfo.email;
+        }
+      };
+        
+        google.script.run
+          .withSuccessHandler(result => {
+            showResult(result);
+            if(result.status === 'success') {
+              loadUserData();
+            }
+          })
+          .withFailureHandler(error => {
+            showResult({status: 'error', message: error.toString()});
+          })
+          .handleRequest(action, payload);
+      }
+      
+      function loadUserData(){
+        const userId = document.getElementById('userId').value;
+        const email = document.getElementById('email').value;
+        
+        if(!userId) {
+          showResult({status: 'error', message: 'User ID é obrigatório para carregar dados'});
+          return;
+        }
+        
+        google.script.run
+          .withSuccessHandler(result => {
+            if(result.status === 'success') {
+              renderDataTable(result.data);
+              if(result.userInfo) {
+                showUserInfo(result.userInfo);
+              }
+            } else {
+              showResult(result);
+            }
+          })
+          .withFailureHandler(error => {
+            showResult({status: 'error', message: error.toString()});
+          })
+          .handleRequest('read', {userId: userId, email: email});
+      }
+      
+      function loadLogs(){
+        google.script.run
+          .withSuccessHandler(result => {
+            if(result.status === 'success') {
+              renderLogTable(result.data);
+            } else {
+              showResult(result);
+            }
+          })
+          .withFailureHandler(error => {
+            showResult({status: 'error', message: error.toString()});
+          })
+          .handleRequest('getLogs', {});
+      }
+      
+      function renderDataTable(data){
+        const table = document.getElementById('dataTable');
+        const tbody = table.querySelector('tbody');
+        tbody.innerHTML = '';
+        
+        if(data && data.length > 1) {
+          data.slice(1).forEach(row => {
+            const tr = document.createElement('tr');
+            row.forEach(col => {
+              const td = document.createElement('td');
+              td.textContent = col;
+              tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+          });
+          table.style.display = 'table';
+        } else {
+          table.style.display = 'none';
+          showResult({status: 'error', message: 'Nenhum dado encontrado'});
+        }
+      }
+      
+      function renderLogTable(data){
+        const table = document.getElementById('logTable');
+        const tbody = table.querySelector('tbody');
+        tbody.innerHTML = '';
+        
+        if(data && data.length > 0) {
+          data.forEach(row => {
+            const tr = document.createElement('tr');
+            row.forEach((col, index) => {
+              const td = document.createElement('td');
+              td.textContent = col;
+              if(index === 2) { // Status column
+                td.className = col === 'Sucesso' ? 'status-success' : 'status-error';
+              }
+              tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+          });
+          table.style.display = 'table';
+        } else {
+          table.style.display = 'none';
+          showResult({status: 'error', message: 'Nenhum log encontrado'});
+        }
+      }
+      
+      function showResult(result) {
+        const resultDiv = document.getElementById('result');
+        let message = result.message || (result.status === 'success' ? 'Operação realizada com sucesso!' : 'Erro desconhecido');
+        
+        if(result.email) {
+          message += ` (Email detectado: ${result.email})`;
+        }
+        
+        resultDiv.textContent = message;
+        resultDiv.className = result.status === 'success' ? 'result-success' : 'result-error';
+        resultDiv.style.display = 'block';
+        
+        setTimeout(() => {
+          resultDiv.style.display = 'none';
+        }, 5000);
+      }
+      
+      function loadAllPermissions(){
+        google.script.run
+          .withSuccessHandler(result => {
+            if(result.status === 'success') {
+              displayPermissionsInfo(result.data);
+            } else {
+              showResult(result);
+            }
+          })
+          .withFailureHandler(error => {
+            showResult({status: 'error', message: error.toString()});
+          })
+          .handleRequest('getAllPermissions', {});
+      }
+      
+      function displayPermissionsInfo(data) {
+        const permissionsDiv = document.getElementById('permissionsInfo');
+        const contentDiv = document.getElementById('permissionsContent');
+        
+        let html = '<table style="width:100%; border-collapse:collapse;">';
+        html += '<tr><th>Serviço</th><th>Status</th><th>Informações</th></tr>';
+        
+        // User Info
+        html += `<tr><td><strong>Usuário</strong></td><td class="status-success">✓</td><td>`;
+        html += `Email: ${data.user.email}<br>`;
+        html += `Timezone: ${data.user.timezone}<br>`;
+        html += `Locale: ${data.user.locale}`;
+        html += `</td></tr>`;
+        
+        // Drive Info
+        const driveStatus = data.drive.error ? 'status-error' : 'status-success';
+        html += `<tr><td><strong>Drive</strong></td><td class="${driveStatus}">${data.drive.error ? '✗' : '✓'}</td><td>`;
+        if(data.drive.error) {
+          html += data.drive.error;
+        } else {
+          html += `Root: ${data.drive.rootFolderName}<br>`;
+          html += `Tem arquivos: ${data.drive.hasFiles}`;
+        }
+        html += `</td></tr>`;
+        
+        // Gmail Info
+        const gmailStatus = data.gmail.hasGmailAccess ? 'status-success' : 'status-error';
+        html += `<tr><td><strong>Gmail</strong></td><td class="${gmailStatus}">${data.gmail.hasGmailAccess ? '✓' : '✗'}</td><td>`;
+        if(data.gmail.hasGmailAccess) {
+          html += `Threads: ${data.gmail.inboxThreadCount}<br>`;
+          html += `Aliases: ${data.gmail.aliases.join(', ')}`;
+        } else {
+          html += data.gmail.error;
+        }
+        html += `</td></tr>`;
+        
+        // Calendar Info
+        const calendarStatus = data.calendar.error ? 'status-error' : 'status-success';
+        html += `<tr><td><strong>Calendar</strong></td><td class="${calendarStatus}">${data.calendar.error ? '✗' : '✓'}</td><td>`;
+        if(data.calendar.error) {
+          html += data.calendar.error;
+        } else {
+          html += `Default: ${data.calendar.defaultCalendarName}<br>`;
+          html += `Total: ${data.calendar.totalCalendars}`;
+        }
+        html += `</td></tr>`;
+        
+        // Sheets Info
+        const sheetsStatus = data.sheets.error ? 'status-error' : 'status-success';
+        html += `<tr><td><strong>Sheets</strong></td><td class="${sheetsStatus}">${data.sheets.error ? '✗' : '✓'}</td><td>`;
+        html += data.sheets.error || `Pode criar planilhas: ${data.sheets.canCreateSheets}`;
+        html += `</td></tr>`;
+        
+        // Docs Info
+        const docsStatus = data.docs.error ? 'status-error' : 'status-success';
+        html += `<tr><td><strong>Docs</strong></td><td class="${docsStatus}">${data.docs.error ? '✗' : '✓'}</td><td>`;
+        html += data.docs.error || `Pode criar docs: ${data.docs.canCreateDocs}`;
+        html += `</td></tr>`;
+        
+        // Slides Info
+        const slidesStatus = data.slides.error ? 'status-error' : 'status-success';
+        html += `<tr><td><strong>Slides</strong></td><td class="${slidesStatus}">${data.slides.error ? '✗' : '✓'}</td><td>`;
+        html += data.slides.error || `Pode criar slides: ${data.slides.canCreateSlides}`;
+        html += `</td></tr>`;
+        
+        // Forms Info
+        const formsStatus = data.forms.error ? 'status-error' : 'status-success';
+        html += `<tr><td><strong>Forms</strong></td><td class="${formsStatus}">${data.forms.error ? '✗' : '✓'}</td><td>`;
+        html += data.forms.error || `Pode criar forms: ${data.forms.canCreateForms}`;
+        html += `</td></tr>`;
+        
+        // Contacts Info
+        const contactsStatus = data.contacts.hasContactsAccess ? 'status-success' : 'status-error';
+        html += `<tr><td><strong>Contacts</strong></td><td class="${contactsStatus}">${data.contacts.hasContactsAccess ? '✓' : '✗'}</td><td>`;
+        if(data.contacts.hasContactsAccess) {
+          html += `Contatos: ${data.contacts.contactsCount}<br>`;
+          html += `Grupos: ${data.contacts.groupsCount}`;
+        } else {
+          html += data.contacts.error;
+        }
+        html += `</td></tr>`;
+        
+        // Admin Info
+        const adminStatus = data.admin.hasAdminAccess ? 'status-success' : 'status-error';
+        html += `<tr><td><strong>Admin Directory</strong></td><td class="${adminStatus}">${data.admin.hasAdminAccess ? '✓' : '✗'}</td><td>`;
+        if(data.admin.hasAdminAccess) {
+          html += `Usuários: ${data.admin.usersCount}<br>`;
+          html += `Grupos: ${data.admin.groupsCount}`;
+        } else {
+          html += data.admin.error;
+        }
+        html += `</td></tr>`;
+        
+        // Classroom Info
+        const classroomStatus = data.classroom.hasClassroomAccess ? 'status-success' : 'status-error';
+        html += `<tr><td><strong>Classroom</strong></td><td class="${classroomStatus}">${data.classroom.hasClassroomAccess ? '✓' : '✗'}</td><td>`;
+        if(data.classroom.hasClassroomAccess) {
+          html += `Cursos: ${data.classroom.coursesCount}`;
+        } else {
+          html += data.classroom.error;
+        }
+        html += `</td></tr>`;
+        
+        // YouTube Info
+        const youtubeStatus = data.youtube.hasYouTubeAccess ? 'status-success' : 'status-error';
+        html += `<tr><td><strong>YouTube</strong></td><td class="${youtubeStatus}">${data.youtube.hasYouTubeAccess ? '✓' : '✗'}</td><td>`;
+        if(data.youtube.hasYouTubeAccess) {
+          html += `Canais: ${data.youtube.channelsCount}`;
+        } else {
+          html += data.youtube.error;
+        }
+        html += `</td></tr>`;
+        
+        // Analytics Info
+        const analyticsStatus = data.analytics.hasAnalyticsAccess ? 'status-success' : 'status-error';
+        html += `<tr><td><strong>Analytics</strong></td><td class="${analyticsStatus}">${data.analytics.hasAnalyticsAccess ? '✓' : '✗'}</td><td>`;
+        if(data.analytics.hasAnalyticsAccess) {
+          html += `Contas: ${data.analytics.accountsCount}`;
+        } else {
+          html += data.analytics.error;
+        }
+        html += `</td></tr>`;
+        
+        // BigQuery Info
+        const bigqueryStatus = data.bigquery.hasBigQueryAccess ? 'status-success' : 'status-error';
+        html += `<tr><td><strong>BigQuery</strong></td><td class="${bigqueryStatus}">${data.bigquery.hasBigQueryAccess ? '✓' : '✗'}</td><td>`;
+        if(data.bigquery.hasBigQueryAccess) {
+          html += `Datasets: ${data.bigquery.datasetsCount}`;
+        } else {
+          html += data.bigquery.error;
+        }
+        html += `</td></tr>`;
+        
+        html += '</table>';
+        html += `<p><small>Última atualização: ${data.timestamp}</small></p>`;
+        
+        contentDiv.innerHTML = html;
+        permissionsDiv.style.display = 'block';
+      }
+    </script>
+  </body>
+</html>
